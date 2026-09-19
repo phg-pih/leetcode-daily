@@ -239,7 +239,21 @@ async function processUser(
     ? `${emoji} <b>LeetCode Daily Accepted!</b>\n<b>Problem:</b> ${title} (${escapeHtml(problem.difficulty)})\n<b>Runtime:</b> ${escapeHtml(String(lastResult.runtime ?? ""))}\n<b>Memory:</b> ${escapeHtml(String(lastResult.memory ?? ""))}\n<b>Attempt:</b> ${submittedCount} of ${attempts.length} tried`
     : `${emoji} <b>LeetCode Daily Failed</b>\n<b>Problem:</b> ${title}\n<b>Status:</b> ${escapeHtml(String(lastResult.status))}\n<b>Tried:</b> ${submittedCount}/${attempts.length} solution(s)${lastResult.error ? `\n<b>Error:</b> ${escapeHtml(String(lastResult.error))}` : ""}`;
 
-  const warning = sessionWarning(expiresAt, SESSION_WARN_DAYS);
+  // Warn on whichever expiry comes first. The column slides a fresh 14 days on
+  // every rotation, so on its own it would never cross the threshold and the
+  // warning could never fire; the payload's refreshed_at doesn't move, so if
+  // LeetCode measures the cookie's age from there instead, the session dies on
+  // the payload date with the column still claiming a week left. Taking the
+  // earlier of the two costs a harmless early warning if the header governs,
+  // and is the only notice at all if the payload does. Normally quiet: browsing
+  // LeetCode while logged in reissues the cookie, and the extension syncs it.
+  const payloadExpiry = leetcodeSessionExpiry(session);
+  const warnFrom =
+    expiresAt && payloadExpiry
+      ? new Date(Math.min(expiresAt.getTime(), payloadExpiry.getTime()))
+      : expiresAt ?? payloadExpiry;
+
+  const warning = sessionWarning(warnFrom, SESSION_WARN_DAYS);
   const notifyResults = await notifyUser(
     user.notifications,
     `LeetCode Daily: ${problem.title}`,
