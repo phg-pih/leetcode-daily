@@ -87,6 +87,17 @@ truth wherever it is set:
 - the extension sends `chrome.cookies.get().expirationDate`, the browser's own
   view of the cookie's life
 
+Those two can disagree about which cookie is newer. The cron rotates
+server-side, so the copy in the browser is often the older one, and
+`/api/extension/sync` used to write it back unconditionally — discarding the
+newer session and walking the expiry backwards. It now refuses a sync only when
+the incoming cookie is *provably* older: a different value, both expiries known
+and browser-reported (a payload-derived date is not comparable to a header one),
+and the stored expiry both later and still in the future. Everything ambiguous
+is accepted, because a wrong refusal would lock the cron out of the only path
+that can rescue it. The popup's **Sync now** sends `force: true` and always
+wins — that button is the user saying this browser holds the good cookie.
+
 `leetcodeSessionExpiry()` (the JWT payload) is the fallback for when the column
 is still null — a fresh account, or before the first rotation lands.
 `sessionWarning()` takes a `Date | null` rather than a cookie, so the caller

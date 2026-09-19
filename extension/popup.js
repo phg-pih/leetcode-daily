@@ -30,7 +30,7 @@ $("save").addEventListener("click", async () => {
 
 $("syncNow").addEventListener("click", async () => {
   $("status").textContent = "Syncing…";
-  render(await chrome.runtime.sendMessage({ type: "sync" }));
+  render(await chrome.runtime.sendMessage({ type: "sync", force: true }));
 });
 
 function render(status) {
@@ -43,5 +43,7 @@ function render(status) {
   el.className = "ok";
   if (status.saved) return (el.textContent = "Saved. Hit “Sync now” to test it.");
   const left = status.daysLeft == null ? "" : ` — session valid ~${status.daysLeft} more days`;
-  el.textContent = `Synced ${new Date(status.at).toLocaleString()}${left}`;
+  // Not an error: the app already holds a newer cookie than this browser does.
+  const verb = status.skipped ? "Checked" : "Synced";
+  el.textContent = `${verb} ${new Date(status.at).toLocaleString()}${left}`;
 }

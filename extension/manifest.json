@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LeetCode Daily Sync",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Pushes this browser's live LeetCode session cookies to your leetcode-daily app so the cron never runs on an expired token.",
   "permissions": ["cookies", "storage", "alarms"],
   "host_permissions": ["https://leetcode.com/*"],

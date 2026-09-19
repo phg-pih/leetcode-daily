@@ -16,7 +16,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 // Popup asks for a manual sync through here so both paths share one code path.
 chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
   if (msg?.type === "sync") {
-    sync().then(respond);
+    // A hand-pressed "Sync now" overrides the server's stale-sync guard: the
+    // user is saying this browser holds the good cookie.
+    sync(msg.force === true).then(respond);
     return true; // keep the channel open for the async response
   }
 });
@@ -25,7 +27,7 @@ async function readCookie(name) {
   return chrome.cookies.get({ url: "https://leetcode.com", name });
 }
 
-async function sync() {
+async function sync(force = false) {
   const { appUrl, secret } = await chrome.storage.local.get(["appUrl", "secret"]);
   if (!appUrl || !secret) return await record({ ok: false, error: "Not configured yet" });
 
@@ -45,11 +47,12 @@ async function sync() {
         lcSession: sessionCookie.value,
         lcCsrfToken: csrfCookie.value,
         expiresAt: sessionCookie.expirationDate ?? null,
+        force,
       }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return await record({ ok: false, error: body.error ?? `HTTP ${res.status}` });
-    return await record({ ok: true, daysLeft: body.daysLeft ?? null });
+    return await record({ ok: true, daysLeft: body.daysLeft ?? null, skipped: body.skipped ?? null });
   } catch (err) {
     return await record({ ok: false, error: String(err) });
   }
