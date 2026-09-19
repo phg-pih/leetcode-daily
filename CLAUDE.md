@@ -87,10 +87,20 @@ truth wherever it is set:
 - the extension sends `chrome.cookies.get().expirationDate`, the browser's own
   view of the cookie's life
 
-`leetcodeSessionExpiry()` (the JWT payload) is now only a fallback for when the
-column is still null — a fresh account, or before the first rotation lands.
+`leetcodeSessionExpiry()` (the JWT payload) is the fallback for when the column
+is still null — a fresh account, or before the first rotation lands.
 `sessionWarning()` takes a `Date | null` rather than a cookie, so the caller
 decides which source applies; null means stay quiet rather than guess.
+
+**The warning itself uses the earlier of the two, not the column.** The column
+slides a fresh 14 days on every rotation, so on its own it can never cross the
+3-day threshold — while rotation keeps working the warning is unreachable. But
+`refreshed_at` does not move, so if LeetCode measures the cookie's age from the
+payload instead of honouring the header it hands out, the session dies on the
+payload date with the column still claiming a week of life. Taking the earlier
+date costs a harmless early warning if the header governs and is the only notice
+at all if the payload does. It stays quiet in normal use: browsing LeetCode
+while logged in reissues the cookie, and the extension syncs the fresh one.
 
 Days-remaining uses `Math.ceil`, not `floor`: the timestamps are second-
 precision, so a cookie exactly N days out measures a few hundred ms short and
