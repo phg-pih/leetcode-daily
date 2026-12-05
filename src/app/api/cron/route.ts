@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { fetchDailyProblem, submitSolution, pollSubmissionResult, fetchCommunitySolutions, fetchCommunitySolutionDetail, extractCode, rankSolutions, countLanguageTags, leetcodeSessionExpiry } from "@/lib/leetcode";
+import { fetchDailyProblem, submitSolution, pollSubmissionResult, fetchCommunitySolutions, fetchCommunitySolutionDetail, extractCode, rankSolutions, countLanguageTags, leetcodeSessionExpiry, CLOUDFLARE_CHALLENGE } from "@/lib/leetcode";
 import { notifyUser, escapeHtml, sessionWarning } from "@/lib/notify";
 
 // Vercel Cron: runs at 01:00 UTC daily
@@ -172,8 +172,14 @@ async function processUser(
         } catch (err) {
           lastResult = { status: "error", error: String(err) };
           attempts.push({ ...label, status: "submit_failed", error: String(err) });
+          // A Cloudflare challenge also comes back as 403 and blocks every
+          // solution alike, so stop — but don't blame the session for it.
+          if (String(err).includes(CLOUDFLARE_CHALLENGE)) {
+            stoppedEarly = "Blocked by Cloudflare's bot check on leetcode.com";
+            break;
+          }
           if (isSessionError(err)) {
-            stoppedEarly = "LeetCode session rejected — check LC_SESSION / csrf token";
+            stoppedEarly = "LeetCode session rejected — re-sync cookies from the extension";
             break;
           }
           continue;

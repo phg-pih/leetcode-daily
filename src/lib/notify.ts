@@ -16,9 +16,21 @@ async function postTelegram(token: string, chatId: string, message: string, pars
   });
 }
 
+const TELEGRAM_MAX = 4096;
+
 export async function sendTelegram(chatId: string, message: string) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN not set");
+
+  // Telegram rejects anything over 4096 chars outright. Cutting HTML mid-tag
+  // would break the markup, so an oversized message goes out as truncated
+  // plain text: a clipped notification beats none at all.
+  if (message.length > TELEGRAM_MAX) {
+    const plain = message.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const res = await postTelegram(token, chatId, plain.slice(0, TELEGRAM_MAX - 20) + "\n… [truncated]");
+    if (!res.ok) throw new Error(`Telegram ${res.status} (truncated): ${await res.text()}`);
+    return;
+  }
 
   let res = await postTelegram(token, chatId, message, "HTML");
 

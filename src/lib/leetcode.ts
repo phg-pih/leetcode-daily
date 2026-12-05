@@ -111,8 +111,7 @@ export async function submitSolution(
     }
 
     if (!res.ok) {
-      const text = await res.text();
-      throw new Error(`Submit failed: ${res.status} ${text}`);
+      throw new Error(`Submit failed: ${res.status} ${await describeErrorBody(res)}`);
     }
 
     const json = await res.json();
@@ -120,6 +119,19 @@ export async function submitSolution(
   }
 
   throw new Error("Submit failed: exhausted retries");
+}
+
+export const CLOUDFLARE_CHALLENGE = "Cloudflare challenge";
+
+// A Cloudflare bot check answers 403 with a whole HTML interstitial page.
+// Reporting that page verbatim reads like a rejected session (it isn't) and
+// blows past Telegram's 4096-char message limit, so the user hears nothing.
+async function describeErrorBody(res: Response): Promise<string> {
+  const text = await res.text();
+  if (res.headers.get("cf-mitigated") === "challenge" || /<title>Just a moment\.\.\.<\/title>/i.test(text)) {
+    return `${CLOUDFLARE_CHALLENGE} (LeetCode's bot check blocked the request; not a session problem)`;
+  }
+  return text.length > 300 ? `${text.slice(0, 300)}… [${text.length} chars]` : text;
 }
 
 async function getQuestionId(slug: string): Promise<string> {
