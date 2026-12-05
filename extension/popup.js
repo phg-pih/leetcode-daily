@@ -1,10 +1,11 @@
 const $ = (id) => document.getElementById(id);
 
 (async function load() {
-  const { appUrl, secret, lastStatus } = await chrome.storage.local.get(["appUrl", "secret", "lastStatus"]);
+  const { appUrl, secret, lastStatus, submitStatus } = await chrome.storage.local.get(["appUrl", "secret", "lastStatus", "submitStatus"]);
   if (appUrl) $("appUrl").value = appUrl;
   if (secret) $("secret").value = secret;
   render(lastStatus);
+  renderSubmit(submitStatus);
 })();
 
 $("save").addEventListener("click", async () => {
@@ -46,4 +47,23 @@ function render(status) {
   // Not an error: the app already holds a newer cookie than this browser does.
   const verb = status.skipped ? "Checked" : "Synced";
   el.textContent = `${verb} ${new Date(status.at).toLocaleString()}${left}`;
+}
+
+// A full run can take a few minutes (10s between submissions, up to 40s of
+// polling each). The popup closes when it loses focus, but the run keeps going
+// in the background and the result is waiting here next time it opens.
+$("submitNow").addEventListener("click", async () => {
+  const el = $("submitStatus");
+  el.className = "";
+  el.textContent = "Running… a background LeetCode tab opens and closes on its own.";
+  renderSubmit(await chrome.runtime.sendMessage({ type: "submit" }));
+});
+
+function renderSubmit(status) {
+  const el = $("submitStatus");
+  if (!status) return (el.textContent = "No run yet — runs automatically once per day after 00:00 UTC.");
+  const when = status.at ? ` (${new Date(status.at).toLocaleString()})` : "";
+  const problem = status.problem ? `${status.problem}: ` : "";
+  el.className = status.ok ? "ok" : "bad";
+  el.textContent = status.ok ? `${problem}${status.outcome}${when}` : `${problem}Failed — ${status.outcome ? status.outcome + " — " : ""}${status.error ?? ""}${when}`;
 }

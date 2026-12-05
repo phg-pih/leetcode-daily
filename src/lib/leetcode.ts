@@ -134,7 +134,7 @@ async function describeErrorBody(res: Response): Promise<string> {
   return text.length > 300 ? `${text.slice(0, 300)}… [${text.length} chars]` : text;
 }
 
-async function getQuestionId(slug: string): Promise<string> {
+export async function getQuestionId(slug: string): Promise<string> {
   const res = await fetch(LEETCODE_GRAPHQL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

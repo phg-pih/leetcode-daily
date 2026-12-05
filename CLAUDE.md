@@ -47,7 +47,8 @@ Stored **per user in the database**, not in env: `User.lcSession` and
 deal with that:
 
 1. **Browser extension** (`extension/`) — MV3, reads the live cookies from the
-   browser twice a day and POSTs them to `/api/extension/sync`. The cookie is
+   browser twice a day and POSTs them to `/api/extension/sync`. (It also does
+   the daily submission now; see Auto-submit behaviour.) The cookie is
    `httpOnly`, so page JS and bookmarklets cannot read it; only an extension
    holding the `cookies` permission can.
 2. **`/api/extension/sync`** — bearer-auth via `EXTENSION_SECRET`, targets the
@@ -119,6 +120,17 @@ would floor to N−1 — reporting "1 day" with two left, and "expired" with twe
 hours to go.
 
 ## Auto-submit behaviour
+
+Since 2026-12-05 LeetCode serves a Cloudflare managed challenge on
+`/problems/<slug>/submit/`, `/submissions/detail/<id>/check/` and problem pages
+to non-browser clients (`cf-mitigated: challenge`; a browser User-Agent doesn't
+help). GraphQL is unaffected. So the **browser extension is the primary
+submitter**: it pulls the queue from `/api/extension/job`, submits from inside a
+background leetcode.com tab, and posts the outcome to `/api/extension/report`.
+Both paths write through `recordRun()` in `src/lib/report.ts`, so the Submission
+row and Telegram message look the same whichever path ran. The cron stays as a
+fallback for if Cloudflare relaxes; on a challenge it stops the queue and says
+so rather than blaming the session.
 
 - Vercel Cron hits `/api/cron` at 01:00 UTC, authenticated with `CRON_SECRET`
 - Solutions come from the **LeetCode community solutions** feed — nothing is

@@ -1,53 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash, timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
 import { leetcodeSessionExpiry } from "@/lib/leetcode";
-
-// Auth is a bearer secret, not a cookie, so a wildcard origin grants nothing on
-// its own — the browser extension's origin (chrome-extension://<id>) isn't
-// known ahead of time and can't be enumerated here.
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-};
+import { CORS, secretMatches, resolveExtensionUser } from "@/lib/extension-auth";
 
 export function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS });
-}
-
-function secretMatches(header: string | null): boolean {
-  const expected = process.env.EXTENSION_SECRET;
-  if (!expected) return false;
-  const given = header?.replace(/^Bearer\s+/i, "") ?? "";
-  // Hash first so timingSafeEqual always gets equal-length buffers.
-  const a = createHash("sha256").update(given).digest();
-  const b = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(a, b);
-}
-
-// Pulled alongside the id so the stale-sync guard below can compare what the
-// browser is offering against what is already stored, without a second query.
-const TARGET_SELECT = { id: true, lcSession: true, lcSessionExpiresAt: true } as const;
-
-type Target = { id: string; lcSession: string | null; lcSessionExpiresAt: Date | null };
-
-// The app supports multiple users, but the extension can't say who it is — it
-// only holds a shared secret. Pin the target with EXTENSION_USER_EMAIL; the
-// sole-user fallback is a convenience that deliberately refuses once ambiguous.
-async function resolveUser(): Promise<Target | { error: string }> {
-  const email = process.env.EXTENSION_USER_EMAIL;
-  if (email) {
-    const user = await db.user.findUnique({ where: { email }, select: TARGET_SELECT });
-    return user ?? { error: `No account matches EXTENSION_USER_EMAIL (${email})` };
-  }
-  const users = await db.user.findMany({ take: 2, select: TARGET_SELECT });
-  if (users.length === 1) return users[0];
-  return {
-    error: users.length
-      ? "Multiple accounts exist — set EXTENSION_USER_EMAIL to pick one"
-      : "No accounts exist yet — sign in to the app first",
-  };
 }
 
 export async function POST(req: NextRequest) {
@@ -63,7 +20,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const target = await resolveUser();
+  const target = await resolveExtensionUser();
   if ("error" in target) {
     return NextResponse.json({ error: target.error }, { status: 409, headers: CORS });
   }
